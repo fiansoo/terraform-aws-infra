@@ -55,9 +55,11 @@ variable "instance_type" {
 variable "db_password" {
   type        = string
   description = "Deployment environment"
+  sensitive   = true
 }
 
 variable "db_username" {
   type        = string
   description = "Deployment environment"
+  sensitive   = true
 }
