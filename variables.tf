@@ -51,3 +51,13 @@ variable "instance_type" {
   type        = string
   default     = "t3.micro"
 }
+
+variable "db_password" {
+  type        = string
+  description = "Deployment environment"
+}
+
+variable "db_username" {
+  type        = string
+  description = "Deployment environment"
+}

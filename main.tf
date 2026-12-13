@@ -111,7 +111,7 @@ resource "aws_security_group" "ec2_sg" {
   }
 
   tags = merge(local.common_tags, {
-    Name = "${var.name_prefix}-sg"
+    Name = "${var.name_prefix}-ec2-sg"
     Tier = "compute"
   })
 }
@@ -127,6 +127,11 @@ resource "aws_security_group" "rds_sg" {
     protocol        = "tcp"
     security_groups = [aws_security_group.ec2_sg.id]
   }
+  tags = merge(local.common_tags, {
+    Name = "${var.name_prefix}-rds-sg"
+    Tier = "database"
+  })
+
 }
 
 # EC2 Instance in  VPC
@@ -138,5 +143,27 @@ resource "aws_instance" "ec2_instance" {
   tags = merge(local.common_tags, {
     Name = "${var.name_prefix}-ec2-instance"
     Tier = "compute"
+  })
+}
+# Rds in vpc
+resource "aws_db_instance" "rds_instace" {
+  allocated_storage       = 10
+  db_name                 = "incident_lifecycle_manager"
+  engine                  = "postgres"
+  engine_version          = "18"
+  instance_class          = "db.t3.micro"
+  username                = var.db_username
+  password                = var.db_password
+  parameter_group_name    = "default.postgres18"
+  skip_final_snapshot     = true
+  db_subnet_group_name    = aws_db_subnet_group.postgres.name
+  vpc_security_group_ids  = [aws_security_group.rds_sg.id]
+  publicly_accessible     = false
+  storage_encrypted       = true
+  deletion_protection     = false
+  backup_retention_period = 7
+  tags = merge(local.common_tags, {
+    Name = "${var.name_prefix}-rds-postgres"
+    Tier = "database"
   })
 }
