@@ -1,0 +1,124 @@
+resource "aws_vpc" "main" {
+  cidr_block           = var.vpc_cidr
+  instance_tenancy     = "default"
+  enable_dns_support   = true
+  enable_dns_hostnames = true
+
+  tags = merge(local.common_tags, {
+    Name = "${var.name_prefix}-vpc"
+    Tier = "network"
+  })
+}
+
+resource "aws_subnet" "ec2" {
+  vpc_id                  = aws_vpc.main.id
+  cidr_block              = var.ec2_subnet_cidr
+  availability_zone       = data.aws_availability_zones.available.names[0]
+  map_public_ip_on_launch = true
+
+  tags = merge(local.common_tags, {
+    Name = "${var.name_prefix}-ec2-subnet-a"
+    Tier = "compute"
+  })
+}
+
+resource "aws_subnet" "rds_a" {
+  vpc_id                  = aws_vpc.main.id
+  cidr_block              = var.rds_subnet_a_cidr
+  availability_zone       = data.aws_availability_zones.available.names[0]
+  map_public_ip_on_launch = false
+
+  tags = merge(local.common_tags, {
+    Name = "${var.name_prefix}-rds-private-a"
+    Tier = "database"
+  })
+}
+
+resource "aws_subnet" "rds_b" {
+  vpc_id                  = aws_vpc.main.id
+  cidr_block              = var.rds_subnet_b_cidr
+  availability_zone       = data.aws_availability_zones.available.names[1]
+  map_public_ip_on_launch = false
+
+  tags = merge(local.common_tags, {
+    Name = "${var.name_prefix}-rds-private-b"
+    Tier = "database"
+  })
+}
+
+resource "aws_internet_gateway" "gw" {
+  vpc_id = aws_vpc.main.id
+
+  tags = merge(local.common_tags, {
+    Name = "${var.name_prefix}-gw"
+  })
+}
+resource "aws_route_table" "ec2_route" {
+  vpc_id = aws_vpc.main.id
+
+  route {
+    cidr_block = "0.0.0.0/0"
+    gateway_id = aws_internet_gateway.gw.id
+  }
+  tags = merge(local.common_tags, {
+    Name = "${var.name_prefix}-ec2-route-table"
+  })
+
+}
+
+resource "aws_route_table_association" "ec2_rta" {
+  subnet_id      = aws_subnet.ec2.id
+  route_table_id = aws_route_table.ec2_route.id
+}
+
+# Security Group for VPC EC2 instance
+resource "aws_security_group" "ec2_sg" {
+  name        = "vpc-sg-ec2"
+  description = "Security group for VPC instance"
+  vpc_id      = aws_vpc.main.id
+
+  ingress {
+    description = "SSH from anywhere"
+    from_port   = 22
+    to_port     = 22
+    protocol    = "tcp"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+  ingress {
+    description = "https from anywhere"
+    from_port   = 443
+    to_port     = 443
+    protocol    = "tcp"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+  egress {
+    description = "Allow all outbound traffic"
+    from_port   = 0
+    to_port     = 0
+    protocol    = "-1"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+
+  tags = merge(local.common_tags, {
+    Name = "${var.name_prefix}-ec2-sg"
+    Tier = "compute"
+  })
+}
+
+# Security group for rds
+resource "aws_security_group" "rds_sg" {
+  name        = "rds_sg"
+  description = "Security group for Rds instance"
+  vpc_id      = aws_vpc.main.id
+  ingress {
+    from_port       = 5432
+    to_port         = 5432
+    protocol        = "tcp"
+    security_groups = [aws_security_group.ec2_sg.id]
+  }
+  tags = merge(local.common_tags, {
+    Name = "${var.name_prefix}-rds-sg"
+    Tier = "database"
+  })
+
+}
