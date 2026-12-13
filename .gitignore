@@ -1,0 +1,35 @@
+# Local Terraform working directory
+.terraform/
+
+# State files (even if remote state is used, keep local state out of Git)
+*.tfstate
+*.tfstate.*
+
+# Saved binary plans
+*.tfplan
+
+# Local / sensitive variable files (adjust if committing non-secret env files)
+*.tfvars
+*.tfvars.json
+!*.example.tfvars
+!*.example.tfvars.json
+
+# Override files
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+
+# Credentials, secrets, and keys
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Crash logs
+crash.log
+crash.*.log
+
+# OS files
+.DS_Store
