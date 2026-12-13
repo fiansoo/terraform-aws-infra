@@ -133,13 +133,22 @@ resource "aws_security_group" "rds_sg" {
   })
 
 }
-
+resource "aws_key_pair" "ec2_key" {
+  key_name   = "${var.name_prefix}-key"
+  public_key = file("~/.ssh/ilm-dev-key.pub")
+  tags = merge(local.common_tags, {
+    Name = "${var.name_prefix}-key"
+    Tier = "compute"
+  })
+}
 # EC2 Instance in  VPC
 resource "aws_instance" "ec2_instance" {
   ami                    = data.aws_ami.primary_ami.id
   instance_type          = var.instance_type
   subnet_id              = aws_subnet.ec2.id
   vpc_security_group_ids = [aws_security_group.ec2_sg.id]
+  key_name               = aws_key_pair.ec2_key.key_name
+  iam_instance_profile   = aws_iam_instance_profile.ec2_ecr_pull.name
   tags = merge(local.common_tags, {
     Name = "${var.name_prefix}-ec2-instance"
     Tier = "compute"
@@ -165,5 +174,93 @@ resource "aws_db_instance" "rds_instace" {
   tags = merge(local.common_tags, {
     Name = "${var.name_prefix}-rds-postgres"
     Tier = "database"
+  })
+}
+
+resource "aws_ecr_repository" "ecr" {
+  for_each = local.ecr_repositories
+
+  name                 = each.key
+  image_tag_mutability = "IMMUTABLE"
+
+  image_scanning_configuration {
+    scan_on_push = true
+  }
+
+  tags = merge(local.common_tags, {
+    Name = each.key
+    Tier = "registry"
+  })
+}
+
+
+data "aws_iam_policy_document" "ec2_assume_role" {
+  statement {
+    effect = "Allow"
+
+    principals {
+      type        = "Service"
+      identifiers = ["ec2.amazonaws.com"]
+    }
+
+    actions = ["sts:AssumeRole"]
+  }
+}
+
+data "aws_iam_policy_document" "ec2_ecr_pull" {
+  statement {
+    sid       = "AllowEcrAuthToken"
+    effect    = "Allow"
+    actions   = ["ecr:GetAuthorizationToken"]
+    resources = ["*"]
+  }
+
+  statement {
+    sid    = "AllowEcrPullIncidentRepos"
+    effect = "Allow"
+    actions = [
+      "ecr:BatchCheckLayerAvailability",
+      "ecr:GetDownloadUrlForLayer",
+      "ecr:BatchGetImage",
+    ]
+    resources = [
+      for repo in local.ecr_repositories :
+      "arn:aws:ecr:eu-north-1:381904000835:repository/${repo}"
+    ]
+  }
+}
+
+resource "aws_iam_role" "ec2_ecr_pull" {
+  name               = "${var.name_prefix}-ec2-ecr-pull-role"
+  assume_role_policy = data.aws_iam_policy_document.ec2_assume_role.json
+
+  tags = merge(local.common_tags, {
+    Name = "${var.name_prefix}-ec2-ecr-pull-role"
+    Tier = "compute"
+  })
+}
+
+resource "aws_iam_policy" "ec2_ecr_pull" {
+  name   = "${var.name_prefix}-ec2-ecr-pull-policy"
+  policy = data.aws_iam_policy_document.ec2_ecr_pull.json
+
+  tags = merge(local.common_tags, {
+    Name = "${var.name_prefix}-ec2-ecr-pull-policy"
+    Tier = "compute"
+  })
+}
+
+resource "aws_iam_role_policy_attachment" "ec2_ecr_pull" {
+  role       = aws_iam_role.ec2_ecr_pull.name
+  policy_arn = aws_iam_policy.ec2_ecr_pull.arn
+}
+
+resource "aws_iam_instance_profile" "ec2_ecr_pull" {
+  name = "${var.name_prefix}-ec2-ecr-pull-profile"
+  role = aws_iam_role.ec2_ecr_pull.name
+
+  tags = merge(local.common_tags, {
+    Name = "${var.name_prefix}-ec2-ecr-pull-profile"
+    Tier = "compute"
   })
 }
